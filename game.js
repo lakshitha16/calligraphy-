@@ -22,9 +22,20 @@
     player: {
       x: 0,
       y: 0,
-      targetX: 0,
-      targetY: 0,
-      angle: -0.35,
+      vx: 0,
+      vy: 0,
+      speed: 230,
+      radius: 18,
+      facing: 1, // 1 = right, -1 = left
+      status: "idle", // "idle" | "moving" | "calibrating"
+      animTime: 0,
+      inkCharge: 100,
+    },
+    keys: {
+      up: false,
+      down: false,
+      left: false,
+      right: false,
     },
     motes: [],
   };
@@ -70,10 +81,8 @@
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
 
     if (state.player.x === 0 && state.player.y === 0) {
-      state.player.x = state.width * 0.28;
+      state.player.x = state.width * 0.24;
       state.player.y = state.height * 0.55;
-      state.player.targetX = state.player.x;
-      state.player.targetY = state.player.y;
     }
   }
 
@@ -289,37 +298,85 @@
   }
 
   /**
-   * Draws the player's calligraphy brush / ink nib cursor on the parchment.
+   * Draws the player character with 2D sprite-style graphics (Calligrapher Apprentice).
    */
   function drawPlayer() {
-    const { x, y, angle } = state.player;
+    const p = state.player;
     const ink = INK_PALETTE[state.activeInk];
+    const isMoving = p.status === "moving";
+    const bob = isMoving ? Math.abs(Math.sin(p.animTime * 10)) * 3 : Math.sin(p.animTime * 2.5) * 1.2;
+    const stride = isMoving ? Math.sin(p.animTime * 10) * 4 : 0;
 
     ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
+    ctx.translate(p.x, p.y);
 
-    // Subtle ink aura at nib tip
-    ctx.fillStyle = ink.glow;
+    // Ground shadow
+    ctx.fillStyle = "rgba(42, 27, 16, 0.2)";
     ctx.beginPath();
-    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.ellipse(0, 16, 13, 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Brush handle (bamboo/wood)
-    ctx.fillStyle = "#5c3d24";
-    ctx.fillRect(-3, -38, 6, 26);
+    ctx.scale(p.facing, 1);
+    ctx.translate(0, -bob);
 
-    // Brass ferrule
+    // Feet / stride
+    ctx.fillStyle = "#2a1b10";
+    ctx.fillRect(-7 + stride, 10, 5, 6);
+    ctx.fillRect(2 - stride, 10, 5, 6);
+
+    // Calligrapher cloak / robe
+    ctx.fillStyle = ink.color;
+    ctx.strokeStyle = "#1e1a17";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-11, 12);
+    ctx.lineTo(-8, -6);
+    ctx.lineTo(8, -6);
+    ctx.lineTo(11, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Sash / belt
     ctx.fillStyle = "#b89146";
-    ctx.fillRect(-3.5, -13, 7, 5);
+    ctx.fillRect(-8, 1, 16, 3);
 
-    // Inked brush tip
+    // Head
+    ctx.fillStyle = "#f5dec0";
+    ctx.beginPath();
+    ctx.arc(0, -12, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Eye
+    ctx.fillStyle = "#1e1a17";
+    ctx.beginPath();
+    ctx.arc(3, -12.5, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wide-brimmed scholar hat
+    ctx.fillStyle = "#5c3d24";
+    ctx.beginPath();
+    ctx.ellipse(0, -17, 13, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, -18, 6.5, Math.PI, 0);
+    ctx.fill();
+    ctx.stroke();
+
+    // Held calligraphy brush staff
+    ctx.strokeStyle = "#5c3d24";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(9, 8);
+    ctx.lineTo(13, -18);
+    ctx.stroke();
+
     ctx.fillStyle = ink.color;
     ctx.beginPath();
-    ctx.moveTo(-3, -8);
-    ctx.lineTo(3, -8);
-    ctx.lineTo(0, 3);
-    ctx.closePath();
+    ctx.arc(13.5, -20, 3, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
@@ -331,10 +388,49 @@
       state.calibrationPulse = Math.max(0, state.calibrationPulse - dt * 1.8);
     }
 
-    // Smoothly ease player brush toward pointer target
-    const ease = Math.min(1, dt * 12);
-    state.player.x += (state.player.targetX - state.player.x) * ease;
-    state.player.y += (state.player.targetY - state.player.y) * ease;
+    const p = state.player;
+    let dx = 0;
+    let dy = 0;
+    if (state.keys.left) dx -= 1;
+    if (state.keys.right) dx += 1;
+    if (state.keys.up) dy -= 1;
+    if (state.keys.down) dy += 1;
+
+    if (dx !== 0 || dy !== 0) {
+      const len = Math.hypot(dx, dy);
+      p.vx = (dx / len) * p.speed;
+      p.vy = (dy / len) * p.speed;
+      if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
+      p.status = state.calibrationPulse > 0.2 ? "calibrating" : "moving";
+    } else {
+      p.vx = 0;
+      p.vy = 0;
+      p.status = state.calibrationPulse > 0.2 ? "calibrating" : "idle";
+    }
+
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.animTime += dt;
+
+    // Collision boundaries: inner parchment studio frame
+    const minX = 28 + p.radius;
+    const maxX = state.width - 28 - p.radius;
+    const minY = 16 + p.radius + 6;
+    const maxY = state.height - 16 - p.radius;
+    p.x = Math.max(minX, Math.min(maxX, p.x));
+    p.y = Math.max(minY, Math.min(maxY, p.y));
+
+    // Collision boundary: central spectroscope pedestal
+    const specX = state.width * 0.5;
+    const specY = state.height * 0.46;
+    const minDist = 68 + p.radius;
+    const distX = p.x - specX;
+    const distY = p.y - specY;
+    const dist = Math.hypot(distX, distY);
+    if (dist > 0 && dist < minDist) {
+      p.x = specX + (distX / dist) * minDist;
+      p.y = specY + (distY / dist) * minDist;
+    }
   }
 
   function render() {
@@ -361,11 +457,15 @@
     const calibrateBtn = document.getElementById("calibrateBtn");
     const resetBtn = document.getElementById("resetBtn");
 
-    canvas.addEventListener("pointermove", (e) => {
-      const rect = canvas.getBoundingClientRect();
-      state.player.targetX = e.clientX - rect.left;
-      state.player.targetY = e.clientY - rect.top;
-    });
+    const setKey = (code, pressed) => {
+      if (code === "ArrowUp" || code === "KeyW") state.keys.up = pressed;
+      if (code === "ArrowDown" || code === "KeyS") state.keys.down = pressed;
+      if (code === "ArrowLeft" || code === "KeyA") state.keys.left = pressed;
+      if (code === "ArrowRight" || code === "KeyD") state.keys.right = pressed;
+    };
+
+    window.addEventListener("keydown", (e) => setKey(e.code, true));
+    window.addEventListener("keyup", (e) => setKey(e.code, false));
 
     swatches.forEach((btn) => {
       btn.addEventListener("click", () => {
