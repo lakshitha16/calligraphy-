@@ -20,10 +20,14 @@
     activeInk: "sumi",
     calibrationPulse: 0,
     spectroscope: {
-      prismAngle: 0,
-      beamSpread: 0.23,
+      prismAngle: -0.25,
+      beamSpread: 0.3,
+      targetBaseAngle: 0.15,
+      targetSpread: 0.22,
       isDragging: false,
-      hovered: null, // "prism" | element key | null
+      dragMode: null, // "prism" | "spread"
+      hovered: null, // "prism" | "spread" | element key | null
+      alignmentScore: 0,
     },
     player: {
       x: 0,
@@ -163,8 +167,12 @@
   function hitTestSpectroscope(mx, my) {
     const cx = state.width * 0.5;
     const cy = state.height * 0.46;
-    if (Math.hypot(mx - cx, my - cy) <= 72) {
+    const dist = Math.hypot(mx - cx, my - cy);
+    if (dist <= 44) {
       return "prism";
+    }
+    if (dist > 44 && dist <= 78) {
+      return "spread";
     }
     for (const node of getElementNodes()) {
       if (Math.hypot(mx - node.x, my - node.y) <= 28) {
@@ -174,33 +182,79 @@
     return null;
   }
 
+  function normalizeAngle(a) {
+    return Math.atan2(Math.sin(a), Math.cos(a));
+  }
+
+  function computeAlignment() {
+    const { prismAngle, beamSpread, targetBaseAngle, targetSpread } = state.spectroscope;
+    let totalScore = 0;
+    for (let i = 0; i < 4; i++) {
+      const bandAngle = prismAngle + (i - 1.5) * beamSpread;
+      const targetAngle = targetBaseAngle + (i - 1.5) * targetSpread;
+      const diff = Math.abs(normalizeAngle(bandAngle - targetAngle));
+      totalScore += Math.max(0, 1 - diff / 0.45);
+    }
+    state.spectroscope.alignmentScore = Math.round((totalScore / 4) * 100);
+    return state.spectroscope.alignmentScore;
+  }
+
   /**
-   * Draws the central brass-and-prism spectroscope equipment and spectral rays.
+   * Draws the central ink-stroke spectroscope machine, adjustable light bands,
+   * and target absorption lines.
    */
   function drawSpectroscopeEquipment() {
     const cx = state.width * 0.5;
     const cy = state.height * 0.46;
     const active = INK_PALETTE[state.activeInk];
     const pulse = 1 + Math.sin(state.time * 2.4) * 0.03 + state.calibrationPulse * 0.08;
-    const { prismAngle, beamSpread, hovered, isDragging } = state.spectroscope;
+    const { prismAngle, beamSpread, targetBaseAngle, targetSpread, hovered, isDragging } = state.spectroscope;
 
-    const rayColors = [
+    const bandColors = [
       INK_PALETTE.vermilion.color,
       INK_PALETTE.ochre.color,
       INK_PALETTE.verdigris.color,
       INK_PALETTE.indigo.color,
     ];
-    rayColors.forEach((col, i) => {
+
+    // Target absorption lines on outer spectral arc
+    bandColors.forEach((col, i) => {
+      const targetAngle = targetBaseAngle + (i - 1.5) * targetSpread;
+      const bandAngle = prismAngle + (i - 1.5) * beamSpread;
+      const aligned = Math.abs(normalizeAngle(bandAngle - targetAngle)) < 0.08;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(targetAngle);
+      ctx.strokeStyle = aligned ? col : "rgba(30, 26, 23, 0.35)";
+      ctx.lineWidth = aligned ? 3.5 : 2;
+      ctx.setLineDash(aligned ? [] : [4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(125, 0);
+      ctx.lineTo(178, 0);
+      ctx.stroke();
+
+      // Absorption notch marker
+      ctx.setLineDash([]);
+      ctx.fillStyle = aligned ? col : "rgba(92, 61, 36, 0.45)";
+      ctx.beginPath();
+      ctx.arc(182, 0, aligned ? 4.5 : 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // Adjustable light-band rays
+    bandColors.forEach((col, i) => {
       const angle = prismAngle + (i - 1.5) * beamSpread;
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(angle);
-      const beamGrad = ctx.createLinearGradient(0, 0, 170 * pulse, 0);
+      const beamGrad = ctx.createLinearGradient(0, 0, 175 * pulse, 0);
       beamGrad.addColorStop(0, col);
       beamGrad.addColorStop(1, "rgba(250, 243, 227, 0)");
       ctx.strokeStyle = beamGrad;
-      ctx.lineWidth = 4;
-      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 5;
+      ctx.globalAlpha = 0.65;
       ctx.beginPath();
       ctx.moveTo(26, 0);
       ctx.lineTo(175 * pulse, 0);
@@ -210,8 +264,9 @@
 
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.strokeStyle = hovered === "prism" || isDragging ? "#c49234" : "#8a682e";
-    ctx.lineWidth = hovered === "prism" || isDragging ? 4 : 3;
+    // Outer aperture / spread ring
+    ctx.strokeStyle = hovered === "spread" || (isDragging && state.spectroscope.dragMode === "spread") ? "#c49234" : "#8a682e";
+    ctx.lineWidth = hovered === "spread" ? 4.5 : 3;
     ctx.beginPath();
     ctx.arc(0, 0, 68, 0, Math.PI * 2);
     ctx.stroke();
@@ -509,8 +564,9 @@
     canvas.addEventListener("pointerdown", (e) => {
       const { x, y } = getCanvasCoords(e);
       const hit = hitTestSpectroscope(x, y);
-      if (hit === "prism") {
+      if (hit === "prism" || hit === "spread") {
         state.spectroscope.isDragging = true;
+        state.spectroscope.dragMode = hit;
         canvas.style.cursor = "grabbing";
       } else if (hit) {
         selectInk(hit);
@@ -523,21 +579,27 @@
       if (state.spectroscope.isDragging) {
         const cx = state.width * 0.5;
         const cy = state.height * 0.46;
-        state.spectroscope.prismAngle = Math.atan2(y - cy, x - cx);
-        const resonance = Math.round(70 + Math.abs(Math.cos(state.spectroscope.prismAngle)) * 29);
-        resonanceValue.textContent = `${resonance}%`;
+        if (state.spectroscope.dragMode === "prism") {
+          state.spectroscope.prismAngle = Math.atan2(y - cy, x - cx);
+        } else if (state.spectroscope.dragMode === "spread") {
+          const dist = Math.hypot(x - cx, y - cy);
+          state.spectroscope.beamSpread = Math.max(0.08, Math.min(0.45, dist / 240));
+        }
+        resonanceValue.textContent = `${computeAlignment()}%`;
         return;
       }
 
       const hit = hitTestSpectroscope(x, y);
       state.spectroscope.hovered = hit;
-      canvas.style.cursor = hit === "prism" ? "grab" : hit ? "pointer" : "default";
+      canvas.style.cursor = hit === "prism" || hit === "spread" ? "grab" : hit ? "pointer" : "default";
     });
 
     window.addEventListener("pointerup", () => {
       if (state.spectroscope.isDragging) {
         state.spectroscope.isDragging = false;
-        canvas.style.cursor = state.spectroscope.hovered === "prism" ? "grab" : "default";
+        state.spectroscope.dragMode = null;
+        const hit = state.spectroscope.hovered;
+        canvas.style.cursor = hit === "prism" || hit === "spread" ? "grab" : "default";
       }
     });
 
@@ -561,9 +623,10 @@
 
   function init() {
     state.grainPattern = createParchmentGrain();
-    initMotes();
     resizeCanvas();
+    initMotes();
     bindUI();
+    document.getElementById("resonanceValue").textContent = `${computeAlignment()}%`;
     window.addEventListener("resize", resizeCanvas);
     requestAnimationFrame(gameLoop);
   }
