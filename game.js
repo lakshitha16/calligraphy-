@@ -2,6 +2,33 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
+  let audioCtx = null;
+  function playTone(freq, duration = 0.12, type = "sine", volume = 0.08, endFreq = null) {
+    try {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        audioCtx = new AudioContext();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      if (endFreq) {
+        osc.frequency.exponentialRampToValueAtTime(endFreq, audioCtx.currentTime + duration);
+      }
+      gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch (_err) {
+      // Ignore audio errors if blocked by browser policy
+    }
+  }
+
   const INK_PALETTE = {
     sumi: { name: "Sumi", element: "Earth", color: "#1e1a17", glow: "rgba(30, 26, 23, 0.22)" },
     vermilion: { name: "Vermilion", element: "Fire", color: "#a83226", glow: "rgba(168, 50, 38, 0.26)" },
@@ -241,14 +268,26 @@
     state.spectroscope.alignmentScore = Math.round((totalScore / 4) * 100);
 
     // Unlock each element only when its corresponding absorption lines are aligned
+    let newlyUnlocked = false;
     Object.values(state.locks).forEach((lock) => {
+      const wasUnlocked = lock.unlocked;
       lock.unlocked = lock.requiredBands.every((idx) => alignedBands[idx]);
+      if (!wasUnlocked && lock.unlocked) newlyUnlocked = true;
     });
+    if (newlyUnlocked) playTone(660, 0.16, "triangle", 0.08, 880);
 
-    const allUnlocked = Object.values(state.locks).every((lock) => lock.unlocked);
+    const locks = Object.values(state.locks);
+    const unlockedCount = locks.filter((l) => l.unlocked).length;
+    const locksEl = document.getElementById("locksValue");
+    if (locksEl) locksEl.textContent = `${unlockedCount}/${locks.length}`;
+
+    const allUnlocked = unlockedCount === locks.length;
     if (allUnlocked && !state.levelComplete) {
       state.levelComplete = true;
       state.gameState = "victory";
+      playTone(523, 0.14, "triangle", 0.09);
+      setTimeout(() => playTone(659, 0.14, "triangle", 0.09), 110);
+      setTimeout(() => playTone(784, 0.24, "triangle", 0.1), 220);
       const overlay = document.getElementById("victoryOverlay");
       const titleEl = document.getElementById("victoryTitle");
       const msgEl = document.getElementById("victoryMessage");
@@ -751,6 +790,11 @@
       p.status = state.calibrationPulse > 0.2 ? "calibrating" : "idle";
     }
 
+    const statusEl = document.getElementById("playerStatusValue");
+    if (statusEl) {
+      statusEl.textContent = p.status.charAt(0).toUpperCase() + p.status.slice(1);
+    }
+
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.animTime += dt;
@@ -817,6 +861,7 @@
         }
         if (state.batteries[0] + state.batteries[1] <= 0.1) {
           state.gameState = "gameover";
+          playTone(220, 0.35, "sawtooth", 0.07, 110);
           const gameOverOverlay = document.getElementById("gameOverOverlay");
           if (gameOverOverlay) gameOverOverlay.hidden = false;
         }
@@ -935,6 +980,7 @@
       }
       p.dashTimer = p.dashDuration;
       p.dashCooldown = p.dashCooldownDuration;
+      playTone(320, 0.12, "sine", 0.08, 640);
       updateBatteryHUD();
     }
 
@@ -1058,6 +1104,8 @@
         }
         state.levelComplete = false;
         state.gameState = "playing";
+        const levelEl = document.getElementById("levelValue");
+        if (levelEl) levelEl.textContent = String(state.level);
         state.spectroscope.targetBaseAngle = -0.45;
         state.spectroscope.targetSpread = 0.29;
         state.spectroscope.prismAngle = 0.35;

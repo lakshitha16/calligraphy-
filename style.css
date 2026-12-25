@@ -235,6 +235,13 @@ body {
   gap: 8px;
 }
 
+.hud-controls {
+  font-size: 0.72rem;
+  color: var(--ink-sepia);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
 .studio-btn {
   padding: 6px 14px;
   border-radius: 4px;
@@ -270,6 +277,12 @@ body {
   background: rgba(24, 18, 14, 0.52);
   backdrop-filter: blur(2px);
   z-index: 10;
+  animation: fadeIn 0.25s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 .victory-overlay[hidden] {

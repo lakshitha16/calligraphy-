@@ -19,6 +19,18 @@
           </div>
         </div>
         <div class="hud-stats">
+          <div class="stat-pill">
+            <span class="stat-label">Level</span>
+            <span class="stat-value" id="levelValue">1</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">Status</span>
+            <span class="stat-value" id="playerStatusValue">Idle</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">Locks</span>
+            <span class="stat-value" id="locksValue">0/4</span>
+          </div>
           <div class="battery-group" aria-label="Dual Battery Gauges">
             <div class="battery-gauge">
               <span class="stat-label">Cell I</span>
@@ -89,6 +101,8 @@
             <span>Ochre</span>
           </button>
         </div>
+
+        <p class="hud-controls">WASD/Arrows: Move &bull; Shift: Dash &bull; Drag: Align &bull; R: Restart</p>
 
         <div class="hud-actions">
           <button class="studio-btn" id="calibrateBtn" type="button">Calibrate</button>
