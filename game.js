@@ -19,6 +19,14 @@
     grainPattern: null,
     activeInk: "sumi",
     calibrationPulse: 0,
+    player: {
+      x: 0,
+      y: 0,
+      targetX: 0,
+      targetY: 0,
+      angle: -0.35,
+    },
+    motes: [],
   };
 
   function createParchmentGrain() {
@@ -40,6 +48,17 @@
     return ctx.createPattern(tile, "repeat");
   }
 
+  function initMotes() {
+    const keys = Object.keys(INK_PALETTE);
+    state.motes = Array.from({ length: 12 }, (_, i) => ({
+      angle: (i / 12) * Math.PI * 2,
+      radiusFactor: 0.2 + (i % 3) * 0.08,
+      speed: 0.25 + (i % 4) * 0.08,
+      size: 2.5 + (i % 3) * 1.2,
+      inkKey: keys[i % keys.length],
+    }));
+  }
+
   function resizeCanvas() {
     const rect = canvas.getBoundingClientRect();
     state.dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -49,12 +68,19 @@
     canvas.width = Math.round(rect.width * state.dpr);
     canvas.height = Math.round(rect.height * state.dpr);
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+    if (state.player.x === 0 && state.player.y === 0) {
+      state.player.x = state.width * 0.28;
+      state.player.y = state.height * 0.55;
+      state.player.targetX = state.player.x;
+      state.player.targetY = state.player.y;
+    }
   }
 
   /**
-   * Draws the scroll parchment background with wooden scroll rods and ruled guidelines.
+   * Draws the scroll parchment background, guide lines, and wooden scroll rods.
    */
-  function drawScrollParchment() {
+  function drawBackground() {
     const { width, height } = state;
 
     const baseGrad = ctx.createRadialGradient(
@@ -77,7 +103,6 @@
       ctx.fillRect(0, 0, width, height);
     }
 
-    // Subtle calligraphy guide lines
     ctx.strokeStyle = "rgba(92, 61, 36, 0.08)";
     ctx.lineWidth = 1;
     const step = 48;
@@ -88,7 +113,6 @@
       ctx.stroke();
     }
 
-    // Left & right scroll rods
     const rodWidth = 14;
     [0, width - rodWidth].forEach((x) => {
       const rodGrad = ctx.createLinearGradient(x, 0, x + rodWidth, 0);
@@ -98,28 +122,25 @@
       ctx.fillStyle = rodGrad;
       ctx.fillRect(x, 0, rodWidth, height);
 
-      // Brass end-caps
       ctx.fillStyle = "#b89146";
       ctx.fillRect(x - 1, 8, rodWidth + 2, 10);
       ctx.fillRect(x - 1, height - 18, rodWidth + 2, 10);
     });
 
-    // Inner studio frame
     ctx.strokeStyle = "rgba(92, 61, 36, 0.25)";
     ctx.lineWidth = 1.2;
     ctx.strokeRect(28, 16, width - 56, height - 32);
   }
 
   /**
-   * Draws the central brass-and-prism spectroscope machine and spectral beam.
+   * Draws the central brass-and-prism spectroscope equipment and spectral rays.
    */
-  function drawSpectroscopeMachine() {
+  function drawSpectroscopeEquipment() {
     const cx = state.width * 0.5;
     const cy = state.height * 0.46;
     const active = INK_PALETTE[state.activeInk];
     const pulse = 1 + Math.sin(state.time * 2.4) * 0.03 + state.calibrationPulse * 0.08;
 
-    // Spectral refraction rays
     const rayColors = [
       INK_PALETTE.vermilion.color,
       INK_PALETTE.ochre.color,
@@ -144,7 +165,6 @@
       ctx.restore();
     });
 
-    // Outer brass dial ring
     ctx.save();
     ctx.translate(cx, cy);
     ctx.strokeStyle = "#8a682e";
@@ -153,7 +173,6 @@
     ctx.arc(0, 0, 68, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Calibration ticks
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
       const inner = i % 3 === 0 ? 58 : 62;
@@ -165,7 +184,6 @@
       ctx.stroke();
     }
 
-    // Optical prism housing
     ctx.fillStyle = active.glow;
     ctx.beginPath();
     ctx.arc(0, 0, 44 * pulse, 0, Math.PI * 2);
@@ -182,7 +200,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Rotating spectroscope needle
     const needleAngle = Math.sin(state.time * 1.1) * 0.45 - Math.PI / 2;
     ctx.strokeStyle = INK_PALETTE.vermilion.color;
     ctx.lineWidth = 1.6;
@@ -195,9 +212,9 @@
   }
 
   /**
-   * Draws elemental calligraphy symbols around the spectroscope.
+   * Draws elemental symbol nodes and orbiting spectral ink motes.
    */
-  function drawElementalSymbols() {
+  function drawGameObjects() {
     const cx = state.width * 0.5;
     const cy = state.height * 0.46;
     const radius = Math.min(state.width, state.height) * 0.34;
@@ -226,7 +243,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Elemental alchemical triangle
       ctx.beginPath();
       if (el.label === "FIRE" || el.label === "AIR") {
         ctx.moveTo(0, -11);
@@ -254,6 +270,59 @@
 
       ctx.restore();
     });
+
+    // Orbiting spectral ink motes
+    state.motes.forEach((mote) => {
+      const a = mote.angle + state.time * mote.speed;
+      const r = Math.min(state.width, state.height) * mote.radiusFactor;
+      const mx = cx + Math.cos(a) * r;
+      const my = cy + Math.sin(a) * r * 0.75;
+      const ink = INK_PALETTE[mote.inkKey];
+
+      ctx.fillStyle = ink.color;
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.arc(mx, my, mote.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  /**
+   * Draws the player's calligraphy brush / ink nib cursor on the parchment.
+   */
+  function drawPlayer() {
+    const { x, y, angle } = state.player;
+    const ink = INK_PALETTE[state.activeInk];
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    // Subtle ink aura at nib tip
+    ctx.fillStyle = ink.glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brush handle (bamboo/wood)
+    ctx.fillStyle = "#5c3d24";
+    ctx.fillRect(-3, -38, 6, 26);
+
+    // Brass ferrule
+    ctx.fillStyle = "#b89146";
+    ctx.fillRect(-3.5, -13, 7, 5);
+
+    // Inked brush tip
+    ctx.fillStyle = ink.color;
+    ctx.beginPath();
+    ctx.moveTo(-3, -8);
+    ctx.lineTo(3, -8);
+    ctx.lineTo(0, 3);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
   }
 
   function update(dt) {
@@ -261,17 +330,23 @@
     if (state.calibrationPulse > 0) {
       state.calibrationPulse = Math.max(0, state.calibrationPulse - dt * 1.8);
     }
+
+    // Smoothly ease player brush toward pointer target
+    const ease = Math.min(1, dt * 12);
+    state.player.x += (state.player.targetX - state.player.x) * ease;
+    state.player.y += (state.player.targetY - state.player.y) * ease;
   }
 
   function render() {
     ctx.clearRect(0, 0, state.width, state.height);
-    drawScrollParchment();
-    drawElementalSymbols();
-    drawSpectroscopeMachine();
+    drawBackground();
+    drawGameObjects();
+    drawSpectroscopeEquipment();
+    drawPlayer();
   }
 
   function gameLoop(timestamp) {
-    const dt = state.lastTime ? (timestamp - state.lastTime) / 1000 : 0;
+    const dt = state.lastTime ? Math.min((timestamp - state.lastTime) / 1000, 0.1) : 0;
     state.lastTime = timestamp;
 
     update(dt);
@@ -285,6 +360,12 @@
     const resonanceValue = document.getElementById("resonanceValue");
     const calibrateBtn = document.getElementById("calibrateBtn");
     const resetBtn = document.getElementById("resetBtn");
+
+    canvas.addEventListener("pointermove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      state.player.targetX = e.clientX - rect.left;
+      state.player.targetY = e.clientY - rect.top;
+    });
 
     swatches.forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -311,6 +392,7 @@
 
   function init() {
     state.grainPattern = createParchmentGrain();
+    initMotes();
     resizeCanvas();
     bindUI();
     window.addEventListener("resize", resizeCanvas);
