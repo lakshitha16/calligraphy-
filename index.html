@@ -9,7 +9,59 @@
 </head>
 <body>
   <main class="studio-stage">
-    <canvas id="gameCanvas" aria-label="Calligraphy Spectroscope Canvas"></canvas>
+    <div class="game-frame">
+      <header class="hud-top">
+        <div class="hud-brand">
+          <span class="seal-mark" aria-hidden="true">印</span>
+          <div>
+            <h1>Calligraphy Spectroscope</h1>
+            <p class="subtitle">Spectral Ink &amp; Elemental Resonance Studio</p>
+          </div>
+        </div>
+        <div class="hud-stats">
+          <div class="stat-pill">
+            <span class="stat-label">Resonance</span>
+            <span class="stat-value" id="resonanceValue">84%</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">Spectrum</span>
+            <span class="stat-value" id="spectrumValue">Indigo</span>
+          </div>
+        </div>
+      </header>
+
+      <canvas id="gameCanvas" aria-label="Calligraphy Spectroscope Canvas"></canvas>
+
+      <footer class="hud-bottom">
+        <div class="ink-palette" role="group" aria-label="Elemental Ink Palette">
+          <button class="ink-swatch active" data-element="sumi" title="Sumi (Earth)">
+            <span class="swatch-dot" style="--ink: #1e1a17;"></span>
+            <span>Sumi</span>
+          </button>
+          <button class="ink-swatch" data-element="vermilion" title="Vermilion (Fire)">
+            <span class="swatch-dot" style="--ink: #a83226;"></span>
+            <span>Vermilion</span>
+          </button>
+          <button class="ink-swatch" data-element="indigo" title="Indigo (Water)">
+            <span class="swatch-dot" style="--ink: #25415e;"></span>
+            <span>Indigo</span>
+          </button>
+          <button class="ink-swatch" data-element="verdigris" title="Verdigris (Air)">
+            <span class="swatch-dot" style="--ink: #2b6e58;"></span>
+            <span>Verdigris</span>
+          </button>
+          <button class="ink-swatch" data-element="ochre" title="Ochre (Aether)">
+            <span class="swatch-dot" style="--ink: #c49234;"></span>
+            <span>Ochre</span>
+          </button>
+        </div>
+
+        <div class="hud-actions">
+          <button class="studio-btn" id="calibrateBtn" type="button">Calibrate</button>
+          <button class="studio-btn secondary" id="resetBtn" type="button">Reset</button>
+        </div>
+      </footer>
+    </div>
   </main>
 </body>
 </html>
