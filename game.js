@@ -200,6 +200,68 @@
   }
 
   /**
+   * Draws the incident beam and dispersed coloured light bands emerging from the prism.
+   */
+  function drawLightDispersion(cx, cy, pulse) {
+    const { prismAngle, beamSpread, targetBaseAngle, targetSpread } = state.spectroscope;
+    const bandColors = [
+      INK_PALETTE.vermilion.color,
+      INK_PALETTE.ochre.color,
+      INK_PALETTE.verdigris.color,
+      INK_PALETTE.indigo.color,
+    ];
+
+    // Incident light beam entering the prism
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(prismAngle + Math.PI);
+    const incidentGrad = ctx.createLinearGradient(0, 0, 140, 0);
+    incidentGrad.addColorStop(0, "rgba(255, 250, 238, 0.75)");
+    incidentGrad.addColorStop(1, "rgba(255, 250, 238, 0)");
+    ctx.strokeStyle = incidentGrad;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(24, 0);
+    ctx.lineTo(140, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // Dispersed coloured light bands emerging from the prism
+    bandColors.forEach((col, i) => {
+      const angle = prismAngle + (i - 1.5) * beamSpread;
+      const targetAngle = targetBaseAngle + (i - 1.5) * targetSpread;
+      const aligned = Math.abs(normalizeAngle(angle - targetAngle)) < 0.08;
+      const length = (aligned ? 185 : 168) * pulse;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+
+      // Outer dispersion glow
+      const glowGrad = ctx.createLinearGradient(0, 0, length, 0);
+      glowGrad.addColorStop(0, col);
+      glowGrad.addColorStop(1, "rgba(250, 243, 227, 0)");
+      ctx.strokeStyle = glowGrad;
+      ctx.lineWidth = aligned ? 9 : 6;
+      ctx.globalAlpha = aligned ? 0.5 : 0.32;
+      ctx.beginPath();
+      ctx.moveTo(24, 0);
+      ctx.lineTo(length, 0);
+      ctx.stroke();
+
+      // Inner focused spectral core
+      ctx.lineWidth = aligned ? 3 : 2;
+      ctx.globalAlpha = aligned ? 0.92 : 0.68;
+      ctx.beginPath();
+      ctx.moveTo(24, 0);
+      ctx.lineTo(length * 0.92, 0);
+      ctx.stroke();
+
+      ctx.restore();
+    });
+  }
+
+  /**
    * Draws the central ink-stroke spectroscope machine, adjustable light bands,
    * and target absorption lines.
    */
@@ -243,24 +305,7 @@
       ctx.restore();
     });
 
-    // Adjustable light-band rays
-    bandColors.forEach((col, i) => {
-      const angle = prismAngle + (i - 1.5) * beamSpread;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(angle);
-      const beamGrad = ctx.createLinearGradient(0, 0, 175 * pulse, 0);
-      beamGrad.addColorStop(0, col);
-      beamGrad.addColorStop(1, "rgba(250, 243, 227, 0)");
-      ctx.strokeStyle = beamGrad;
-      ctx.lineWidth = 5;
-      ctx.globalAlpha = 0.65;
-      ctx.beginPath();
-      ctx.moveTo(26, 0);
-      ctx.lineTo(175 * pulse, 0);
-      ctx.stroke();
-      ctx.restore();
-    });
+    drawLightDispersion(cx, cy, pulse);
 
     ctx.save();
     ctx.translate(cx, cy);
