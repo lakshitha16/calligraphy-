@@ -11,6 +11,7 @@
   };
 
   const state = {
+    level: 1,
     width: 0,
     height: 0,
     dpr: 1,
@@ -748,12 +749,56 @@
     });
   }
 
+  /**
+   * Draws Level 1 tutorial room instructions and live completion status.
+   */
+  function drawTutorialOverlay() {
+    const allUnlocked = Object.values(state.locks).every((l) => l.unlocked);
+    const anyUnlocked = Object.values(state.locks).some((l) => l.unlocked);
+
+    ctx.save();
+    ctx.fillStyle = "rgba(250, 243, 227, 0.88)";
+    ctx.strokeStyle = "rgba(92, 61, 36, 0.35)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(42, 26, 290, 82, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#1e1a17";
+    ctx.font = "bold 11px Georgia, serif";
+    ctx.fillText("LEVEL 1: TUTORIAL STUDIO", 54, 44);
+
+    ctx.font = "10px Georgia, serif";
+    ctx.fillStyle = "#5c3d24";
+    ctx.fillText("• Move: WASD / Arrows  |  Dash: Shift", 54, 62);
+    ctx.fillStyle = anyUnlocked ? "#2b6e58" : "#5c3d24";
+    ctx.fillText(`${anyUnlocked ? "✓" : "•"} Drag prism & outer ring to align light bands`, 54, 78);
+    ctx.fillStyle = allUnlocked ? "#2b6e58" : "#5c3d24";
+    ctx.fillText(`${allUnlocked ? "✓" : "•"} Match all 4 absorption lines to unlock EARTH`, 54, 94);
+
+    if (allUnlocked) {
+      ctx.fillStyle = "rgba(43, 110, 88, 0.92)";
+      ctx.beginPath();
+      ctx.roundRect(state.width * 0.5 - 155, 26, 310, 30, 6);
+      ctx.fill();
+
+      ctx.fillStyle = "#faf3e3";
+      ctx.font = "bold 11px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillText("LEVEL 1 COMPLETE — ALL ELEMENTS UNLOCKED!", state.width * 0.5, 45);
+    }
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, state.width, state.height);
     drawBackground();
     drawGameObjects();
     drawSpectroscopeEquipment();
     drawPlayer();
+    drawTutorialOverlay();
   }
 
   function gameLoop(timestamp) {
