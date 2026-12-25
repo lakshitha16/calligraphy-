@@ -48,6 +48,15 @@
 
       <canvas id="gameCanvas" aria-label="Calligraphy Spectroscope Canvas"></canvas>
 
+      <div class="victory-overlay" id="victoryOverlay" hidden>
+        <div class="victory-card">
+          <span class="victory-seal">勝</span>
+          <h2 id="victoryTitle">Level 1 Complete</h2>
+          <p id="victoryMessage">All elemental locks have been aligned and unlocked!</p>
+          <button class="studio-btn" id="nextLevelBtn" type="button">Continue to Level 2</button>
+        </div>
+      </div>
+
       <footer class="hud-bottom">
         <div class="ink-palette" role="group" aria-label="Elemental Ink Palette">
           <button class="ink-swatch active" data-element="sumi" title="Sumi (Earth)">

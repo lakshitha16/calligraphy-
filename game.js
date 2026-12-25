@@ -12,6 +12,7 @@
 
   const state = {
     level: 1,
+    levelComplete: false,
     width: 0,
     height: 0,
     dpr: 1,
@@ -224,6 +225,13 @@
     Object.values(state.locks).forEach((lock) => {
       lock.unlocked = lock.requiredBands.every((idx) => alignedBands[idx]);
     });
+
+    const allUnlocked = Object.values(state.locks).every((lock) => lock.unlocked);
+    if (allUnlocked && !state.levelComplete) {
+      state.levelComplete = true;
+      const overlay = document.getElementById("victoryOverlay");
+      if (overlay) overlay.hidden = false;
+    }
 
     return state.spectroscope.alignmentScore;
   }
@@ -765,9 +773,10 @@
     ctx.fill();
     ctx.stroke();
 
+    const title = state.level === 1 ? "LEVEL 1: TUTORIAL STUDIO" : `LEVEL ${state.level}: SPECTRAL STUDIO`;
     ctx.fillStyle = "#1e1a17";
     ctx.font = "bold 11px Georgia, serif";
-    ctx.fillText("LEVEL 1: TUTORIAL STUDIO", 54, 44);
+    ctx.fillText(title, 54, 44);
 
     ctx.font = "10px Georgia, serif";
     ctx.fillStyle = "#5c3d24";
@@ -928,12 +937,30 @@
     resetBtn.addEventListener("click", () => {
       state.activeInk = "sumi";
       state.calibrationPulse = 0;
+      state.levelComplete = false;
       state.spectroscope.prismAngle = -0.25;
       state.spectroscope.beamSpread = 0.3;
+      const overlay = document.getElementById("victoryOverlay");
+      if (overlay) overlay.hidden = true;
       swatches.forEach((b) => b.classList.toggle("active", b.dataset.element === "sumi"));
       spectrumValue.textContent = INK_PALETTE.sumi.name;
       resonanceValue.textContent = `${computeAlignment()}%`;
     });
+
+    const nextLevelBtn = document.getElementById("nextLevelBtn");
+    if (nextLevelBtn) {
+      nextLevelBtn.addEventListener("click", () => {
+        state.level += 1;
+        state.levelComplete = false;
+        state.spectroscope.targetBaseAngle = -0.4;
+        state.spectroscope.targetSpread = 0.28;
+        state.spectroscope.prismAngle = 0.35;
+        state.spectroscope.beamSpread = 0.16;
+        const overlay = document.getElementById("victoryOverlay");
+        if (overlay) overlay.hidden = true;
+        resonanceValue.textContent = `${computeAlignment()}%`;
+      });
+    }
   }
 
   function init() {
