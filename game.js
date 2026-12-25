@@ -65,10 +65,10 @@
     },
     motes: [],
     inkSpills: [
-      { nx: 0.19, ny: 0.3, radius: 28, inkKey: "sumi", phase: 0.2, vx: 0.08, vy: 0.06 },
-      { nx: 0.81, ny: 0.32, radius: 26, inkKey: "indigo", phase: 1.5, vx: -0.07, vy: 0.08 },
-      { nx: 0.22, ny: 0.76, radius: 30, inkKey: "vermilion", phase: 2.8, vx: 0.09, vy: -0.06 },
-      { nx: 0.79, ny: 0.74, radius: 27, inkKey: "verdigris", phase: 4.1, vx: -0.08, vy: -0.07 },
+      { nx: 0.2, ny: 0.28, anchorX: 0.2, anchorY: 0.28, radius: 26, inkKey: "sumi", phase: 0.2, pattern: "patrolX", vx: 0.1, vy: 0 },
+      { nx: 0.8, ny: 0.3, anchorX: 0.8, anchorY: 0.3, radius: 25, inkKey: "indigo", phase: 1.5, pattern: "orbit", vx: 0, vy: 0 },
+      { nx: 0.2, ny: 0.74, anchorX: 0.2, anchorY: 0.74, radius: 28, inkKey: "vermilion", phase: 2.8, pattern: "patrolY", vx: 0, vy: 0.1 },
+      { nx: 0.8, ny: 0.74, anchorX: 0.8, anchorY: 0.74, radius: 26, inkKey: "verdigris", phase: 4.1, pattern: "bounce", vx: -0.09, vy: -0.07 },
     ],
   };
 
@@ -772,13 +772,22 @@
       p.y = specY + (distY / dist) * minDist;
     }
 
-    // Move blotting ink spill obstacles in Level 2+
+    // Move blotting ink spill obstacles in Level 2+ with distinct fair patterns
     if (state.level >= 2) {
       state.inkSpills.forEach((spill) => {
-        spill.nx += spill.vx * dt;
-        spill.ny += spill.vy * dt;
-        if (spill.nx < 0.12 || spill.nx > 0.88) spill.vx *= -1;
-        if (spill.ny < 0.2 || spill.ny > 0.85) spill.vy *= -1;
+        if (spill.pattern === "patrolX") {
+          spill.nx = spill.anchorX + Math.sin(state.time * 1.1 + spill.phase) * 0.11;
+        } else if (spill.pattern === "patrolY") {
+          spill.ny = spill.anchorY + Math.sin(state.time * 1.2 + spill.phase) * 0.13;
+        } else if (spill.pattern === "orbit") {
+          spill.nx = spill.anchorX + Math.cos(state.time * 1.3 + spill.phase) * 0.07;
+          spill.ny = spill.anchorY + Math.sin(state.time * 1.3 + spill.phase) * 0.09;
+        } else {
+          spill.nx += spill.vx * dt;
+          spill.ny += spill.vy * dt;
+          if (spill.nx < 0.14 || spill.nx > 0.86) spill.vx *= -1;
+          if (spill.ny < 0.22 || spill.ny > 0.84) spill.vy *= -1;
+        }
       });
     }
 
