@@ -12,6 +12,7 @@
 
   const state = {
     level: 1,
+    gameState: "playing", // "playing" | "victory" | "gameover"
     levelComplete: false,
     width: 0,
     height: 0,
@@ -247,6 +248,7 @@
     const allUnlocked = Object.values(state.locks).every((lock) => lock.unlocked);
     if (allUnlocked && !state.levelComplete) {
       state.levelComplete = true;
+      state.gameState = "victory";
       const overlay = document.getElementById("victoryOverlay");
       const titleEl = document.getElementById("victoryTitle");
       const msgEl = document.getElementById("victoryMessage");
@@ -702,6 +704,7 @@
   }
 
   function update(dt) {
+    if (state.gameState !== "playing") return;
     state.time += dt;
     if (state.calibrationPulse > 0) {
       state.calibrationPulse = Math.max(0, state.calibrationPulse - dt * 1.8);
@@ -811,6 +814,11 @@
         }
         if (sap > 0 && state.batteries[0] > 0) {
           state.batteries[0] = Math.max(0, state.batteries[0] - sap);
+        }
+        if (state.batteries[0] + state.batteries[1] <= 0.1) {
+          state.gameState = "gameover";
+          const gameOverOverlay = document.getElementById("gameOverOverlay");
+          if (gameOverOverlay) gameOverOverlay.hidden = false;
         }
       }
     });
@@ -930,7 +938,13 @@
       updateBatteryHUD();
     }
 
-    window.addEventListener("keydown", (e) => setKey(e.code, true));
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "KeyR") {
+        resetGame();
+        return;
+      }
+      setKey(e.code, true);
+    });
     window.addEventListener("keyup", (e) => setKey(e.code, false));
 
     const selectInk = (inkKey) => {
@@ -1007,18 +1021,32 @@
       resonanceValue.textContent = `${Math.floor(82 + Math.random() * 17)}%`;
     });
 
-    resetBtn.addEventListener("click", () => {
+    function resetGame() {
       state.activeInk = "sumi";
       state.calibrationPulse = 0;
       state.levelComplete = false;
+      state.gameState = "playing";
+      state.batteries = [100, 100];
+      state.player.x = state.width * 0.24;
+      state.player.y = state.height * 0.55;
       state.spectroscope.prismAngle = -0.25;
       state.spectroscope.beamSpread = 0.3;
-      const overlay = document.getElementById("victoryOverlay");
-      if (overlay) overlay.hidden = true;
+      const victoryOverlay = document.getElementById("victoryOverlay");
+      const gameOverOverlay = document.getElementById("gameOverOverlay");
+      if (victoryOverlay) victoryOverlay.hidden = true;
+      if (gameOverOverlay) gameOverOverlay.hidden = true;
       swatches.forEach((b) => b.classList.toggle("active", b.dataset.element === "sumi"));
       spectrumValue.textContent = INK_PALETTE.sumi.name;
+      updateBatteryHUD();
       resonanceValue.textContent = `${computeAlignment()}%`;
-    });
+    }
+
+    resetBtn.addEventListener("click", resetGame);
+
+    const restartGameBtn = document.getElementById("restartGameBtn");
+    if (restartGameBtn) {
+      restartGameBtn.addEventListener("click", resetGame);
+    }
 
     const nextLevelBtn = document.getElementById("nextLevelBtn");
     if (nextLevelBtn) {
@@ -1029,6 +1057,7 @@
           state.locks.sumi = { unlocked: false, requiredBands: [1, 2], reqLabel: "BANDS 2+3" };
         }
         state.levelComplete = false;
+        state.gameState = "playing";
         state.spectroscope.targetBaseAngle = -0.45;
         state.spectroscope.targetSpread = 0.29;
         state.spectroscope.prismAngle = 0.35;
