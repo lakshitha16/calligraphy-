@@ -29,6 +29,12 @@
       hovered: null, // "prism" | "spread" | element key | null
       alignmentScore: 0,
     },
+    locks: {
+      vermilion: { unlocked: false, requiredBands: [0], reqLabel: "BAND 1" },
+      indigo: { unlocked: false, requiredBands: [3], reqLabel: "BAND 4" },
+      verdigris: { unlocked: false, requiredBands: [2], reqLabel: "BAND 3" },
+      sumi: { unlocked: false, requiredBands: [0, 1, 2, 3], reqLabel: "ALL 4" },
+    },
     player: {
       x: 0,
       y: 0,
@@ -189,13 +195,21 @@
   function computeAlignment() {
     const { prismAngle, beamSpread, targetBaseAngle, targetSpread } = state.spectroscope;
     let totalScore = 0;
+    const alignedBands = [];
     for (let i = 0; i < 4; i++) {
       const bandAngle = prismAngle + (i - 1.5) * beamSpread;
       const targetAngle = targetBaseAngle + (i - 1.5) * targetSpread;
       const diff = Math.abs(normalizeAngle(bandAngle - targetAngle));
+      alignedBands.push(diff < 0.08);
       totalScore += Math.max(0, 1 - diff / 0.45);
     }
     state.spectroscope.alignmentScore = Math.round((totalScore / 4) * 100);
+
+    // Unlock each element only when its corresponding absorption lines are aligned
+    Object.values(state.locks).forEach((lock) => {
+      lock.unlocked = lock.requiredBands.every((idx) => alignedBands[idx]);
+    });
+
     return state.spectroscope.alignmentScore;
   }
 
@@ -406,19 +420,24 @@
 
     getElementNodes().forEach((el) => {
       const ink = INK_PALETTE[el.key];
+      const lock = state.locks[el.key];
       const isSelected = state.activeInk === el.key;
       const isHovered = state.spectroscope.hovered === el.key;
 
       ctx.save();
       ctx.translate(el.x, el.y);
 
-      ctx.fillStyle = isSelected || isHovered ? ink.glow : "rgba(250, 243, 227, 0.7)";
-      ctx.strokeStyle = ink.color;
+      ctx.fillStyle = lock.unlocked
+        ? (isSelected || isHovered ? ink.glow : "rgba(250, 243, 227, 0.88)")
+        : "rgba(223, 200, 158, 0.55)";
+      ctx.strokeStyle = lock.unlocked ? ink.color : "rgba(92, 61, 36, 0.45)";
       ctx.lineWidth = isSelected ? 2.4 : isHovered ? 2 : 1.4;
+      if (!lock.unlocked) ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.arc(0, 0, 26, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      ctx.setLineDash([]);
 
       ctx.beginPath();
       if (el.label === "FIRE" || el.label === "AIR") {
@@ -440,10 +459,35 @@
         ctx.stroke();
       }
 
-      ctx.fillStyle = ink.color;
+      // Lock / Unlock badge
+      if (!lock.unlocked) {
+        ctx.fillStyle = "#5c3d24";
+        ctx.fillRect(12, -22, 10, 8);
+        ctx.strokeStyle = "#5c3d24";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(17, -22, 3.5, Math.PI, 0);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = ink.color;
+        ctx.beginPath();
+        ctx.arc(17, -18, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#faf3e3";
+        ctx.font = "bold 7px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("✓", 17, -17.5);
+      }
+
+      ctx.fillStyle = lock.unlocked ? ink.color : "rgba(92, 61, 36, 0.75)";
       ctx.font = "bold 10px Georgia, serif";
       ctx.textAlign = "center";
       ctx.fillText(el.label, 0, 40);
+
+      ctx.font = "9px Georgia, serif";
+      ctx.fillStyle = lock.unlocked ? "#2b6e58" : "#a83226";
+      ctx.fillText(lock.unlocked ? "UNLOCKED" : `REQ: ${lock.reqLabel}`, 0, 52);
 
       ctx.restore();
     });
@@ -700,9 +744,11 @@
     resetBtn.addEventListener("click", () => {
       state.activeInk = "sumi";
       state.calibrationPulse = 0;
+      state.spectroscope.prismAngle = -0.25;
+      state.spectroscope.beamSpread = 0.3;
       swatches.forEach((b) => b.classList.toggle("active", b.dataset.element === "sumi"));
       spectrumValue.textContent = INK_PALETTE.sumi.name;
-      resonanceValue.textContent = "84%";
+      resonanceValue.textContent = `${computeAlignment()}%`;
     });
   }
 
