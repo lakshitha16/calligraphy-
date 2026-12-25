@@ -65,10 +65,10 @@
     },
     motes: [],
     inkSpills: [
-      { nx: 0.19, ny: 0.3, radius: 28, inkKey: "sumi", phase: 0.2 },
-      { nx: 0.81, ny: 0.32, radius: 26, inkKey: "indigo", phase: 1.5 },
-      { nx: 0.22, ny: 0.76, radius: 30, inkKey: "vermilion", phase: 2.8 },
-      { nx: 0.79, ny: 0.74, radius: 27, inkKey: "verdigris", phase: 4.1 },
+      { nx: 0.19, ny: 0.3, radius: 28, inkKey: "sumi", phase: 0.2, vx: 0.08, vy: 0.06 },
+      { nx: 0.81, ny: 0.32, radius: 26, inkKey: "indigo", phase: 1.5, vx: -0.07, vy: 0.08 },
+      { nx: 0.22, ny: 0.76, radius: 30, inkKey: "vermilion", phase: 2.8, vx: 0.09, vy: -0.06 },
+      { nx: 0.79, ny: 0.74, radius: 27, inkKey: "verdigris", phase: 4.1, vx: -0.08, vy: -0.07 },
     ],
   };
 
@@ -132,9 +132,15 @@
       height * 0.5,
       Math.max(width, height) * 0.78
     );
-    baseGrad.addColorStop(0, "#faf3e3");
-    baseGrad.addColorStop(0.65, "#f1e4c9");
-    baseGrad.addColorStop(1, "#dfc89e");
+    if (state.level >= 2) {
+      baseGrad.addColorStop(0, "#efe0c2");
+      baseGrad.addColorStop(0.65, "#d8bd91");
+      baseGrad.addColorStop(1, "#ad8656");
+    } else {
+      baseGrad.addColorStop(0, "#faf3e3");
+      baseGrad.addColorStop(0.65, "#f1e4c9");
+      baseGrad.addColorStop(1, "#dfc89e");
+    }
 
     ctx.fillStyle = baseGrad;
     ctx.fillRect(0, 0, width, height);
@@ -178,12 +184,23 @@
     const cy = state.height * 0.46;
     const radius = Math.min(state.width, state.height) * 0.34;
 
-    return [
+    const nodes = [
       { key: "vermilion", label: "FIRE", x: cx + Math.cos(-Math.PI * 0.75) * radius, y: cy + Math.sin(-Math.PI * 0.75) * radius * 0.75 },
       { key: "indigo", label: "WATER", x: cx + Math.cos(-Math.PI * 0.25) * radius, y: cy + Math.sin(-Math.PI * 0.25) * radius * 0.75 },
       { key: "verdigris", label: "AIR", x: cx + Math.cos(Math.PI * 0.25) * radius, y: cy + Math.sin(Math.PI * 0.25) * radius * 0.75 },
       { key: "sumi", label: "EARTH", x: cx + Math.cos(Math.PI * 0.75) * radius, y: cy + Math.sin(Math.PI * 0.75) * radius * 0.75 },
     ];
+
+    if (state.level >= 2) {
+      nodes.push({
+        key: "ochre",
+        label: "AETHER",
+        x: cx,
+        y: cy - radius * 0.88,
+      });
+    }
+
+    return nodes;
   }
 
   function hitTestSpectroscope(mx, my) {
@@ -210,13 +227,14 @@
 
   function computeAlignment() {
     const { prismAngle, beamSpread, targetBaseAngle, targetSpread } = state.spectroscope;
+    const tolerance = state.level >= 2 ? 0.055 : 0.08;
     let totalScore = 0;
     const alignedBands = [];
     for (let i = 0; i < 4; i++) {
       const bandAngle = prismAngle + (i - 1.5) * beamSpread;
       const targetAngle = targetBaseAngle + (i - 1.5) * targetSpread;
       const diff = Math.abs(normalizeAngle(bandAngle - targetAngle));
-      alignedBands.push(diff < 0.08);
+      alignedBands.push(diff < tolerance);
       totalScore += Math.max(0, 1 - diff / 0.45);
     }
     state.spectroscope.alignmentScore = Math.round((totalScore / 4) * 100);
@@ -230,6 +248,18 @@
     if (allUnlocked && !state.levelComplete) {
       state.levelComplete = true;
       const overlay = document.getElementById("victoryOverlay");
+      const titleEl = document.getElementById("victoryTitle");
+      const msgEl = document.getElementById("victoryMessage");
+      const nextBtn = document.getElementById("nextLevelBtn");
+      if (titleEl) titleEl.textContent = `Level ${state.level} Complete`;
+      if (msgEl) {
+        msgEl.textContent = state.level === 1
+          ? "All elemental locks have been aligned and unlocked!"
+          : "High-pressure studio mastered! All 5 elemental locks unlocked!";
+      }
+      if (nextBtn) {
+        nextBtn.textContent = state.level === 1 ? "Continue to Level 2" : "Replay Level 2";
+      }
       if (overlay) overlay.hidden = false;
     }
 
@@ -742,6 +772,16 @@
       p.y = specY + (distY / dist) * minDist;
     }
 
+    // Move blotting ink spill obstacles in Level 2+
+    if (state.level >= 2) {
+      state.inkSpills.forEach((spill) => {
+        spill.nx += spill.vx * dt;
+        spill.ny += spill.vy * dt;
+        if (spill.nx < 0.12 || spill.nx > 0.88) spill.vx *= -1;
+        if (spill.ny < 0.2 || spill.ny > 0.85) spill.vy *= -1;
+      });
+    }
+
     // Collision boundary: blotting ink spill obstacles
     state.inkSpills.forEach((spill) => {
       const sx = state.width * spill.nx;
@@ -950,10 +990,14 @@
     const nextLevelBtn = document.getElementById("nextLevelBtn");
     if (nextLevelBtn) {
       nextLevelBtn.addEventListener("click", () => {
-        state.level += 1;
+        if (state.level === 1) {
+          state.level = 2;
+          state.locks.ochre = { unlocked: false, requiredBands: [0, 1, 2, 3], reqLabel: "ALL 4" };
+          state.locks.sumi = { unlocked: false, requiredBands: [1, 2], reqLabel: "BANDS 2+3" };
+        }
         state.levelComplete = false;
-        state.spectroscope.targetBaseAngle = -0.4;
-        state.spectroscope.targetSpread = 0.28;
+        state.spectroscope.targetBaseAngle = -0.45;
+        state.spectroscope.targetSpread = 0.29;
         state.spectroscope.prismAngle = 0.35;
         state.spectroscope.beamSpread = 0.16;
         const overlay = document.getElementById("victoryOverlay");
