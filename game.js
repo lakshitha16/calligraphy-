@@ -41,7 +41,12 @@
       vx: 0,
       vy: 0,
       speed: 230,
-      dashSpeed: 480,
+      dashSpeed: 560,
+      dashTimer: 0,
+      dashDuration: 0.22,
+      dashCooldown: 0,
+      dashCooldownDuration: 0.75,
+      dashCost: 25,
       radius: 18,
       facing: 1, // 1 = right, -1 = left
       status: "idle", // "idle" | "moving" | "dashing" | "calibrating"
@@ -525,6 +530,14 @@
     ctx.save();
     ctx.translate(p.x, p.y);
 
+    // Dash aura
+    if (p.status === "dashing") {
+      ctx.fillStyle = ink.glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Ground shadow
     ctx.fillStyle = "rgba(42, 27, 16, 0.2)";
     ctx.beginPath();
@@ -612,20 +625,12 @@
     if (state.keys.down) dy += 1;
 
     const isMoving = dx !== 0 || dy !== 0;
-    const totalEnergy = state.batteries[0] + state.batteries[1];
-    const isDashing = isMoving && state.keys.dash && totalEnergy > 0.5;
+    if (p.dashTimer > 0) p.dashTimer = Math.max(0, p.dashTimer - dt);
+    if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
 
-    if (isDashing) {
-      let drain = dt * 45;
-      if (state.batteries[1] > 0) {
-        const used = Math.min(state.batteries[1], drain);
-        state.batteries[1] -= used;
-        drain -= used;
-      }
-      if (drain > 0 && state.batteries[0] > 0) {
-        state.batteries[0] = Math.max(0, state.batteries[0] - drain);
-      }
-    } else {
+    const isDashing = p.dashTimer > 0;
+
+    if (!isDashing) {
       let regen = dt * 12;
       if (state.batteries[0] < 100) {
         const add = Math.min(100 - state.batteries[0], regen);
@@ -718,8 +723,31 @@
       if (code === "ArrowDown" || code === "KeyS") state.keys.down = pressed;
       if (code === "ArrowLeft" || code === "KeyA") state.keys.left = pressed;
       if (code === "ArrowRight" || code === "KeyD") state.keys.right = pressed;
-      if (code === "ShiftLeft" || code === "ShiftRight" || code === "Space") state.keys.dash = pressed;
+      if (code === "ShiftLeft" || code === "ShiftRight") {
+        state.keys.dash = pressed;
+        if (pressed) triggerDash();
+      }
     };
+
+    function triggerDash() {
+      const p = state.player;
+      const totalEnergy = state.batteries[0] + state.batteries[1];
+      if (p.dashTimer > 0 || p.dashCooldown > 0 || totalEnergy < p.dashCost) {
+        return;
+      }
+      let cost = p.dashCost;
+      if (state.batteries[1] > 0) {
+        const used = Math.min(state.batteries[1], cost);
+        state.batteries[1] -= used;
+        cost -= used;
+      }
+      if (cost > 0) {
+        state.batteries[0] = Math.max(0, state.batteries[0] - cost);
+      }
+      p.dashTimer = p.dashDuration;
+      p.dashCooldown = p.dashCooldownDuration;
+      updateBatteryHUD();
+    }
 
     window.addEventListener("keydown", (e) => setKey(e.code, true));
     window.addEventListener("keyup", (e) => setKey(e.code, false));
