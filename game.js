@@ -19,6 +19,12 @@
     grainPattern: null,
     activeInk: "sumi",
     calibrationPulse: 0,
+    spectroscope: {
+      prismAngle: 0,
+      beamSpread: 0.23,
+      isDragging: false,
+      hovered: null, // "prism" | element key | null
+    },
     player: {
       x: 0,
       y: 0,
@@ -141,6 +147,33 @@
     ctx.strokeRect(28, 16, width - 56, height - 32);
   }
 
+  function getElementNodes() {
+    const cx = state.width * 0.5;
+    const cy = state.height * 0.46;
+    const radius = Math.min(state.width, state.height) * 0.34;
+
+    return [
+      { key: "vermilion", label: "FIRE", x: cx + Math.cos(-Math.PI * 0.75) * radius, y: cy + Math.sin(-Math.PI * 0.75) * radius * 0.75 },
+      { key: "indigo", label: "WATER", x: cx + Math.cos(-Math.PI * 0.25) * radius, y: cy + Math.sin(-Math.PI * 0.25) * radius * 0.75 },
+      { key: "verdigris", label: "AIR", x: cx + Math.cos(Math.PI * 0.25) * radius, y: cy + Math.sin(Math.PI * 0.25) * radius * 0.75 },
+      { key: "sumi", label: "EARTH", x: cx + Math.cos(Math.PI * 0.75) * radius, y: cy + Math.sin(Math.PI * 0.75) * radius * 0.75 },
+    ];
+  }
+
+  function hitTestSpectroscope(mx, my) {
+    const cx = state.width * 0.5;
+    const cy = state.height * 0.46;
+    if (Math.hypot(mx - cx, my - cy) <= 72) {
+      return "prism";
+    }
+    for (const node of getElementNodes()) {
+      if (Math.hypot(mx - node.x, my - node.y) <= 28) {
+        return node.key;
+      }
+    }
+    return null;
+  }
+
   /**
    * Draws the central brass-and-prism spectroscope equipment and spectral rays.
    */
@@ -149,6 +182,7 @@
     const cy = state.height * 0.46;
     const active = INK_PALETTE[state.activeInk];
     const pulse = 1 + Math.sin(state.time * 2.4) * 0.03 + state.calibrationPulse * 0.08;
+    const { prismAngle, beamSpread, hovered, isDragging } = state.spectroscope;
 
     const rayColors = [
       INK_PALETTE.vermilion.color,
@@ -157,7 +191,7 @@
       INK_PALETTE.indigo.color,
     ];
     rayColors.forEach((col, i) => {
-      const angle = -0.35 + i * 0.23;
+      const angle = prismAngle + (i - 1.5) * beamSpread;
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(angle);
@@ -176,8 +210,8 @@
 
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.strokeStyle = "#8a682e";
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = hovered === "prism" || isDragging ? "#c49234" : "#8a682e";
+    ctx.lineWidth = hovered === "prism" || isDragging ? 4 : 3;
     ctx.beginPath();
     ctx.arc(0, 0, 68, 0, Math.PI * 2);
     ctx.stroke();
@@ -198,6 +232,8 @@
     ctx.arc(0, 0, 44 * pulse, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.save();
+    ctx.rotate(prismAngle);
     ctx.fillStyle = "rgba(255, 252, 245, 0.78)";
     ctx.strokeStyle = active.color;
     ctx.lineWidth = 2.2;
@@ -208,8 +244,9 @@
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
 
-    const needleAngle = Math.sin(state.time * 1.1) * 0.45 - Math.PI / 2;
+    const needleAngle = prismAngle + Math.sin(state.time * 1.1) * 0.15;
     ctx.strokeStyle = INK_PALETTE.vermilion.color;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -226,27 +263,18 @@
   function drawGameObjects() {
     const cx = state.width * 0.5;
     const cy = state.height * 0.46;
-    const radius = Math.min(state.width, state.height) * 0.34;
 
-    const elements = [
-      { key: "vermilion", label: "FIRE", angle: -Math.PI * 0.75 },
-      { key: "indigo", label: "WATER", angle: -Math.PI * 0.25 },
-      { key: "verdigris", label: "AIR", angle: Math.PI * 0.25 },
-      { key: "sumi", label: "EARTH", angle: Math.PI * 0.75 },
-    ];
-
-    elements.forEach((el) => {
-      const x = cx + Math.cos(el.angle) * radius;
-      const y = cy + Math.sin(el.angle) * radius * 0.75;
+    getElementNodes().forEach((el) => {
       const ink = INK_PALETTE[el.key];
       const isSelected = state.activeInk === el.key;
+      const isHovered = state.spectroscope.hovered === el.key;
 
       ctx.save();
-      ctx.translate(x, y);
+      ctx.translate(el.x, el.y);
 
-      ctx.fillStyle = isSelected ? ink.glow : "rgba(250, 243, 227, 0.7)";
+      ctx.fillStyle = isSelected || isHovered ? ink.glow : "rgba(250, 243, 227, 0.7)";
       ctx.strokeStyle = ink.color;
-      ctx.lineWidth = isSelected ? 2.2 : 1.4;
+      ctx.lineWidth = isSelected ? 2.4 : isHovered ? 2 : 1.4;
       ctx.beginPath();
       ctx.arc(0, 0, 26, 0, Math.PI * 2);
       ctx.fill();
@@ -467,13 +495,54 @@
     window.addEventListener("keydown", (e) => setKey(e.code, true));
     window.addEventListener("keyup", (e) => setKey(e.code, false));
 
+    const selectInk = (inkKey) => {
+      state.activeInk = inkKey;
+      swatches.forEach((b) => b.classList.toggle("active", b.dataset.element === inkKey));
+      spectrumValue.textContent = INK_PALETTE[inkKey].name;
+    };
+
+    const getCanvasCoords = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    };
+
+    canvas.addEventListener("pointerdown", (e) => {
+      const { x, y } = getCanvasCoords(e);
+      const hit = hitTestSpectroscope(x, y);
+      if (hit === "prism") {
+        state.spectroscope.isDragging = true;
+        canvas.style.cursor = "grabbing";
+      } else if (hit) {
+        selectInk(hit);
+        state.calibrationPulse = 0.6;
+      }
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      const { x, y } = getCanvasCoords(e);
+      if (state.spectroscope.isDragging) {
+        const cx = state.width * 0.5;
+        const cy = state.height * 0.46;
+        state.spectroscope.prismAngle = Math.atan2(y - cy, x - cx);
+        const resonance = Math.round(70 + Math.abs(Math.cos(state.spectroscope.prismAngle)) * 29);
+        resonanceValue.textContent = `${resonance}%`;
+        return;
+      }
+
+      const hit = hitTestSpectroscope(x, y);
+      state.spectroscope.hovered = hit;
+      canvas.style.cursor = hit === "prism" ? "grab" : hit ? "pointer" : "default";
+    });
+
+    window.addEventListener("pointerup", () => {
+      if (state.spectroscope.isDragging) {
+        state.spectroscope.isDragging = false;
+        canvas.style.cursor = state.spectroscope.hovered === "prism" ? "grab" : "default";
+      }
+    });
+
     swatches.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        swatches.forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.activeInk = btn.dataset.element;
-        spectrumValue.textContent = INK_PALETTE[state.activeInk].name;
-      });
+      btn.addEventListener("click", () => selectInk(btn.dataset.element));
     });
 
     calibrateBtn.addEventListener("click", () => {
