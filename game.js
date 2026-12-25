@@ -791,7 +791,7 @@
       });
     }
 
-    // Collision boundary: blotting ink spill obstacles
+    // Collision boundary: blotting ink spill obstacles (blocks movement & saps battery)
     state.inkSpills.forEach((spill) => {
       const sx = state.width * spill.nx;
       const sy = state.height * spill.ny;
@@ -802,6 +802,16 @@
       if (d > 0 && d < blockDist) {
         p.x = sx + (dxSpill / d) * blockDist;
         p.y = sy + (dySpill / d) * blockDist;
+        // Saps limited battery energy on contact
+        let sap = dt * 18;
+        if (state.batteries[1] > 0) {
+          const used = Math.min(state.batteries[1], sap);
+          state.batteries[1] -= used;
+          sap -= used;
+        }
+        if (sap > 0 && state.batteries[0] > 0) {
+          state.batteries[0] = Math.max(0, state.batteries[0] - sap);
+        }
       }
     });
   }
@@ -810,30 +820,32 @@
    * Draws Level 1 tutorial room instructions and live completion status.
    */
   function drawTutorialOverlay() {
-    const allUnlocked = Object.values(state.locks).every((l) => l.unlocked);
-    const anyUnlocked = Object.values(state.locks).some((l) => l.unlocked);
+    const locks = Object.values(state.locks);
+    const unlockedCount = locks.filter((l) => l.unlocked).length;
+    const totalLocks = locks.length;
+    const allUnlocked = unlockedCount === totalLocks;
 
     ctx.save();
     ctx.fillStyle = "rgba(250, 243, 227, 0.88)";
     ctx.strokeStyle = "rgba(92, 61, 36, 0.35)";
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.roundRect(42, 26, 290, 82, 6);
+    ctx.roundRect(42, 26, 305, 82, 6);
     ctx.fill();
     ctx.stroke();
 
-    const title = state.level === 1 ? "LEVEL 1: TUTORIAL STUDIO" : `LEVEL ${state.level}: SPECTRAL STUDIO`;
+    const title = state.level === 1 ? "LEVEL 1: TUTORIAL STUDIO" : `LEVEL ${state.level}: HIGH-PRESSURE STUDIO`;
     ctx.fillStyle = "#1e1a17";
     ctx.font = "bold 11px Georgia, serif";
     ctx.fillText(title, 54, 44);
 
     ctx.font = "10px Georgia, serif";
     ctx.fillStyle = "#5c3d24";
-    ctx.fillText("• Move: WASD / Arrows  |  Dash: Shift", 54, 62);
-    ctx.fillStyle = anyUnlocked ? "#2b6e58" : "#5c3d24";
-    ctx.fillText(`${anyUnlocked ? "✓" : "•"} Drag prism & outer ring to align light bands`, 54, 78);
+    ctx.fillText("• Move: WASD/Arrows | Dash: Shift (uses battery)", 54, 62);
+    ctx.fillStyle = state.spectroscope.alignmentScore === 100 ? "#2b6e58" : "#5c3d24";
+    ctx.fillText(`• Align light bands (${state.spectroscope.alignmentScore}% resonance)`, 54, 78);
     ctx.fillStyle = allUnlocked ? "#2b6e58" : "#5c3d24";
-    ctx.fillText(`${allUnlocked ? "✓" : "•"} Match all 4 absorption lines to unlock EARTH`, 54, 94);
+    ctx.fillText(`${allUnlocked ? "✓" : "•"} Unlock elemental locks (${unlockedCount}/${totalLocks}) & avoid spills`, 54, 94);
 
     if (allUnlocked) {
       ctx.fillStyle = "rgba(43, 110, 88, 0.92)";
@@ -948,6 +960,9 @@
     canvas.addEventListener("pointermove", (e) => {
       const { x, y } = getCanvasCoords(e);
       if (state.spectroscope.isDragging) {
+        const totalEnergy = state.batteries[0] + state.batteries[1];
+        if (totalEnergy <= 0.5) return;
+
         const cx = state.width * 0.5;
         const cy = state.height * 0.46;
         if (state.spectroscope.dragMode === "prism") {
@@ -956,6 +971,15 @@
           const dist = Math.hypot(x - cx, y - cy);
           state.spectroscope.beamSpread = Math.max(0.08, Math.min(0.45, dist / 240));
         }
+
+        // Adjusting spectroscope consumes a small amount of battery energy
+        const adjustCost = 0.25;
+        if (state.batteries[1] > 0) {
+          state.batteries[1] = Math.max(0, state.batteries[1] - adjustCost);
+        } else {
+          state.batteries[0] = Math.max(0, state.batteries[0] - adjustCost);
+        }
+        updateBatteryHUD();
         resonanceValue.textContent = `${computeAlignment()}%`;
         return;
       }
