@@ -62,6 +62,12 @@
       dash: false,
     },
     motes: [],
+    inkSpills: [
+      { nx: 0.19, ny: 0.3, radius: 28, inkKey: "sumi", phase: 0.2 },
+      { nx: 0.81, ny: 0.32, radius: 26, inkKey: "indigo", phase: 1.5 },
+      { nx: 0.22, ny: 0.76, radius: 30, inkKey: "vermilion", phase: 2.8 },
+      { nx: 0.79, ny: 0.74, radius: 27, inkKey: "verdigris", phase: 4.1 },
+    ],
   };
 
   function createParchmentGrain() {
@@ -515,6 +521,52 @@
       ctx.fill();
       ctx.globalAlpha = 1;
     });
+
+    drawInkSpills();
+  }
+
+  /**
+   * Draws animated blotting ink spill obstacles on the parchment.
+   */
+  function drawInkSpills() {
+    state.inkSpills.forEach((spill) => {
+      const sx = state.width * spill.nx;
+      const sy = state.height * spill.ny;
+      const ink = INK_PALETTE[spill.inkKey];
+      const wobble = Math.sin(state.time * 2.2 + spill.phase) * 2.2;
+
+      ctx.save();
+      ctx.translate(sx, sy);
+
+      // Outer blotter soak halo
+      ctx.fillStyle = ink.glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, spill.radius + 6 + wobble * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Animated organic ink-puddle body
+      ctx.fillStyle = ink.color;
+      ctx.beginPath();
+      const lobes = 10;
+      for (let i = 0; i <= lobes; i++) {
+        const a = (i / lobes) * Math.PI * 2;
+        const r = spill.radius + Math.sin(a * 3 + state.time * 2 + spill.phase) * 2.8;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r * 0.88;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // Glossy wet-ink highlight
+      ctx.fillStyle = "rgba(255, 250, 238, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(-spill.radius * 0.28, -spill.radius * 0.24, spill.radius * 0.26, spill.radius * 0.14, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    });
   }
 
   /**
@@ -680,6 +732,20 @@
       p.x = specX + (distX / dist) * minDist;
       p.y = specY + (distY / dist) * minDist;
     }
+
+    // Collision boundary: blotting ink spill obstacles
+    state.inkSpills.forEach((spill) => {
+      const sx = state.width * spill.nx;
+      const sy = state.height * spill.ny;
+      const blockDist = spill.radius + p.radius;
+      const dxSpill = p.x - sx;
+      const dySpill = p.y - sy;
+      const d = Math.hypot(dxSpill, dySpill);
+      if (d > 0 && d < blockDist) {
+        p.x = sx + (dxSpill / d) * blockDist;
+        p.y = sy + (dySpill / d) * blockDist;
+      }
+    });
   }
 
   function render() {
