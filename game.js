@@ -280,30 +280,70 @@
     ];
 
     // Target absorption lines on outer spectral arc
+    let alignedCount = 0;
     bandColors.forEach((col, i) => {
       const targetAngle = targetBaseAngle + (i - 1.5) * targetSpread;
       const bandAngle = prismAngle + (i - 1.5) * beamSpread;
-      const aligned = Math.abs(normalizeAngle(bandAngle - targetAngle)) < 0.08;
+      const diff = Math.abs(normalizeAngle(bandAngle - targetAngle));
+      const aligned = diff < 0.08;
+      if (aligned) alignedCount += 1;
 
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(targetAngle);
-      ctx.strokeStyle = aligned ? col : "rgba(30, 26, 23, 0.35)";
+
+      // Target absorption line
+      ctx.strokeStyle = aligned ? col : "rgba(168, 50, 38, 0.42)";
       ctx.lineWidth = aligned ? 3.5 : 2;
-      ctx.setLineDash(aligned ? [] : [4, 4]);
+      ctx.setLineDash(aligned ? [] : [5, 4]);
       ctx.beginPath();
       ctx.moveTo(125, 0);
       ctx.lineTo(178, 0);
       ctx.stroke();
 
-      // Absorption notch marker
+      // Absorption target node (correct = glowing ink ring + check, incorrect = hollow dashed/amber-red)
       ctx.setLineDash([]);
-      ctx.fillStyle = aligned ? col : "rgba(92, 61, 36, 0.45)";
-      ctx.beginPath();
-      ctx.arc(182, 0, aligned ? 4.5 : 3, 0, Math.PI * 2);
-      ctx.fill();
+      if (aligned) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(186, 0, 7, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#faf3e3";
+        ctx.font = "bold 9px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("✓", 186, 0.5);
+      } else {
+        ctx.fillStyle = "rgba(250, 243, 227, 0.85)";
+        ctx.strokeStyle = "rgba(168, 50, 38, 0.65)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(186, 0, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(168, 50, 38, 0.75)";
+        ctx.font = "bold 8px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("×", 186, 0.5);
+      }
       ctx.restore();
     });
+
+    // Alignment status banner on parchment
+    ctx.save();
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    if (alignedCount === 4) {
+      ctx.fillStyle = "#2b6e58";
+      ctx.fillText("SPECTRUM ALIGNED (4/4)", cx, cy + 108);
+    } else {
+      ctx.fillStyle = "#a83226";
+      ctx.fillText(`MISALIGNED (${alignedCount}/4 BANDS MATCHED)`, cx, cy + 108);
+    }
+    ctx.restore();
 
     drawLightDispersion(cx, cy, pulse);
 
