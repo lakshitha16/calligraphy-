@@ -111,7 +111,52 @@ body {
 
 .hud-stats {
   display: flex;
+  align-items: center;
   gap: 10px;
+}
+
+.battery-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.battery-gauge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(92, 61, 36, 0.08);
+  border: 1px solid rgba(92, 61, 36, 0.2);
+}
+
+.battery-shell {
+  position: relative;
+  width: 38px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--ink-sepia);
+  background: rgba(250, 243, 227, 0.7);
+  overflow: hidden;
+}
+
+.battery-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--ink-verdigris), var(--ink-ochre));
+  transition: width 0.08s linear;
+}
+
+.battery-fill.low {
+  background: var(--ink-vermilion);
+}
+
+.battery-pct {
+  font-size: 0.72rem;
+  font-weight: bold;
+  min-width: 32px;
+  text-align: right;
+  color: var(--ink-sumi);
 }
 
 .stat-pill {

@@ -41,17 +41,20 @@
       vx: 0,
       vy: 0,
       speed: 230,
+      dashSpeed: 480,
       radius: 18,
       facing: 1, // 1 = right, -1 = left
-      status: "idle", // "idle" | "moving" | "calibrating"
+      status: "idle", // "idle" | "moving" | "dashing" | "calibrating"
       animTime: 0,
       inkCharge: 100,
     },
+    batteries: [100, 100],
     keys: {
       up: false,
       down: false,
       left: false,
       right: false,
+      dash: false,
     },
     motes: [],
   };
@@ -608,12 +611,41 @@
     if (state.keys.up) dy -= 1;
     if (state.keys.down) dy += 1;
 
-    if (dx !== 0 || dy !== 0) {
+    const isMoving = dx !== 0 || dy !== 0;
+    const totalEnergy = state.batteries[0] + state.batteries[1];
+    const isDashing = isMoving && state.keys.dash && totalEnergy > 0.5;
+
+    if (isDashing) {
+      let drain = dt * 45;
+      if (state.batteries[1] > 0) {
+        const used = Math.min(state.batteries[1], drain);
+        state.batteries[1] -= used;
+        drain -= used;
+      }
+      if (drain > 0 && state.batteries[0] > 0) {
+        state.batteries[0] = Math.max(0, state.batteries[0] - drain);
+      }
+    } else {
+      let regen = dt * 12;
+      if (state.batteries[0] < 100) {
+        const add = Math.min(100 - state.batteries[0], regen);
+        state.batteries[0] += add;
+        regen -= add;
+      }
+      if (regen > 0 && state.batteries[1] < 100) {
+        state.batteries[1] = Math.min(100, state.batteries[1] + regen);
+      }
+    }
+
+    updateBatteryHUD();
+
+    if (isMoving) {
       const len = Math.hypot(dx, dy);
-      p.vx = (dx / len) * p.speed;
-      p.vy = (dy / len) * p.speed;
+      const currentSpeed = isDashing ? p.dashSpeed : p.speed;
+      p.vx = (dx / len) * currentSpeed;
+      p.vy = (dy / len) * currentSpeed;
       if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
-      p.status = state.calibrationPulse > 0.2 ? "calibrating" : "moving";
+      p.status = isDashing ? "dashing" : state.calibrationPulse > 0.2 ? "calibrating" : "moving";
     } else {
       p.vx = 0;
       p.vy = 0;
@@ -662,6 +694,18 @@
     requestAnimationFrame(gameLoop);
   }
 
+  function updateBatteryHUD() {
+    [0, 1].forEach((i) => {
+      const fill = document.getElementById(`batteryFill${i + 1}`);
+      const pct = document.getElementById(`batteryPct${i + 1}`);
+      if (!fill || !pct) return;
+      const val = Math.round(state.batteries[i]);
+      fill.style.width = `${val}%`;
+      fill.classList.toggle("low", val <= 25);
+      pct.textContent = `${val}%`;
+    });
+  }
+
   function bindUI() {
     const swatches = document.querySelectorAll(".ink-swatch");
     const spectrumValue = document.getElementById("spectrumValue");
@@ -674,6 +718,7 @@
       if (code === "ArrowDown" || code === "KeyS") state.keys.down = pressed;
       if (code === "ArrowLeft" || code === "KeyA") state.keys.left = pressed;
       if (code === "ArrowRight" || code === "KeyD") state.keys.right = pressed;
+      if (code === "ShiftLeft" || code === "ShiftRight" || code === "Space") state.keys.dash = pressed;
     };
 
     window.addEventListener("keydown", (e) => setKey(e.code, true));
